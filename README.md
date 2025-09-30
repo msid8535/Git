@@ -1,34 +1,24 @@
 # Git-lite (Java)
 
 A small, educational Java implementation of core Git object operations.
-This program implements a subset of Git plumbing commands so you can see how Git stores objects and builds trees and commits.
 
-Features
+## Supported commands
 
-* Initialize a `.git` directory (`init`)
-* Compute blob SHA-1 and optionally write the blob object (`hash-object [-w] <file>`)
-* Read and print a blob object (`cat-file -p <blob_sha>`)
-* List names in a tree object (`ls-tree --name-only <tree_sha>`)
-* Write a tree object for the current directory (`write-tree`)
-* Create a commit object from a tree (`commit-tree <tree_sha> [-p <parent_sha>] -m <message>`)
-
-This project is intentionally small and focused on learning Git internals.
+* `init` — Initialize a `.git` directory (creates `objects/`, `refs/`, and `HEAD`)
+* `hash-object [-w] <file>` — Compute a blob SHA-1 and optionally write the blob object into `.git/objects`
+* `cat-file -p <blob_sha>` — Read and print the contents of a blob object
+* `write-tree` — Write tree objects for the current directory and print the resulting tree SHA
+* `ls-tree --name-only <tree_sha>` — List file and directory names in a tree object
+* `commit-tree <tree_sha> [-p <parent_sha>] -m <message>` — Create a commit object and print its SHA
 
 ---
 
-# Quick start
+## Quick start
 
-## Files layout
+### Project layout
 
-Place the provided `Main.java` in a folder structure matching its package:
 
-```
-main/java/Main.java
-```
-
-The program's package is `main.java` so the path must match.
-
-## Build
+### Build
 
 From the project root:
 
@@ -36,7 +26,7 @@ From the project root:
 javac -d out main/java/Main.java
 ```
 
-## Run
+### Run
 
 General form:
 
@@ -44,156 +34,146 @@ General form:
 java -cp out main.java.Main <command> [args...]
 ```
 
-Example: initialize a new repository
+---
+
+## Example workflow (matching your `git` commands)
+
+Below are the `git` commands you provided and the equivalent commands using this Java implementation. The example SHAs are the same values you gave so you can follow the exact sequence.
+
+### Using real `git` (for reference)
 
 ```bash
+# Create a new directory and cd into it
+$ mkdir test_dir && cd test_dir
+
+# Initialize a new git repository
+$ git init
+Initialized empty Git repository in /path/to/test_dir/.git/
+
+# Create a tree, get its SHA
+$ echo "hello world" > test.txt
+$ git add test.txt
+$ git write-tree
+4b825dc642cb6eb9a06
+
+# Create the initial commit
+$ git commit-tree 4b825dc642cb6eb9a06 -m "Initial commit"
+3b18e512dba79e4c830
+
+# Write some changes, get another tree SHA
+$ echo "hello world 2" > test.txt
+$ git add test.txt
+$ git write-tree
+5b825dc642cb6eb9a060
+
+# Create a new commit with the new tree SHA
+$ git commit-tree 5b825dc642cb6eb9a060 -p 3b18e512dba79e4c830 -m "Second commit"
+```
+
+### Using this Java program (equivalent steps)
+
+```bash
+# Build if not already built
+javac -d out main/java/Main.java
+
+# Initialize repository (creates .git/)
 java -cp out main.java.Main init
 # Output:
 # Initialized git directory
-```
 
----
+# Create a file
+echo "hello world" > test.txt
 
-# Commands and examples
+# Create and write a blob object for the file
+# (You can compute the SHA without writing by omitting -w)
+java -cp out main.java.Main hash-object -w test.txt
+# prints a blob SHA (e.g., the blob SHA for "hello world")
 
-All examples assume you run the Java command with `-cp out main.java.Main`.
-
-## `init`
-
-Create a `.git` folder with `objects`, `refs`, and a `HEAD` file pointing to `refs/heads/main`.
-
-```bash
-java -cp out main.java.Main init
-# Initialized git directory
-```
-
-After `init` you will have:
-
-```
-.git/
-  HEAD                # contains "ref: refs/heads/main"
-  objects/            # objects will be stored as .git/objects/aa/<38-hex>
-  refs/
-```
-
-## `hash-object [-w] <file>`
-
-Compute the SHA-1 for a file as Git does and print it. If `-w` is provided, write the compressed object under `.git/objects`.
-
-```bash
-echo "hello" > hello.txt
-java -cp out main.java.Main hash-object hello.txt
-# prints: e.g. 3b18e8a0f... (40 hex chars)
-
-# Write object to .git
-java -cp out main.java.Main hash-object -w hello.txt
-# prints the sha and saves the object under .git/objects/<first2>/<remaining38>
-```
-
-Implementation notes
-
-* Header used: `blob <size>\0` + content
-* SHA-1 calculated over the header + content
-* Object stored compressed using zlib in `.git/objects/<xx>/<yyyy...>`
-
-## `cat-file -p <blob_sha>`
-
-Print the content of a blob object.
-
-```bash
-java -cp out main.java.Main cat-file -p <blob_sha>
-# prints the original file content (no trailing newline added by program)
-```
-
-Notes
-
-* The program locates `.git/objects/<sha[0:2]>/<sha[2:]>`, decompresses and extracts content after the first null byte.
-
-## `write-tree`
-
-Recursively generate tree objects from the current directory and write the resulting tree object. Prints the tree SHA.
-
-```bash
+# Write a tree for the current directory (skips .git)
 java -cp out main.java.Main write-tree
-# prints a tree SHA like: 0f3c4a...
+# prints the tree SHA, e.g.:
+# 4b825dc642cb6eb9a06
+
+# Create the initial commit for the tree
+java -cp out main.java.Main commit-tree 4b825dc642cb6eb9a06 -m "Initial commit"
+# prints commit SHA, e.g.:
+# 3b18e512dba79e4c830
+
+# Edit file and write new blob/tree
+echo "hello world 2" > test.txt
+java -cp out main.java.Main hash-object -w test.txt
+java -cp out main.java.Main write-tree
+# prints new tree SHA, e.g.:
+# 5b825dc642cb6eb9a060
+
+# Create a new commit with a parent commit
+java -cp out main.java.Main commit-tree 5b825dc642cb6eb9a060 -p 3b18e512dba79e4c830 -m "Second commit"
+# prints new commit SHA
 ```
 
-Behavior
-
-* Skips the `.git` directory
-* Sorts entries lexicographically by name
-* For files: mode `100644`
-* For directories: mode `40000`
-* Creates blob objects for files and tree objects for subdirectories, writing objects under `.git/objects`
-* Uses exact Git header `tree <size>\0` before hashing and storing
-
-## `ls-tree --name-only <tree_sha>`
-
-List file and directory names stored in a tree object.
+> Note: the Java program prints SHAs for objects it writes, but it does not automatically update branch refs (for example `.git/refs/heads/main`). To attach a commit to the `main` branch manually:
 
 ```bash
-java -cp out main.java.Main ls-tree --name-only <tree_sha>
-# prints each entry name on a separate line
+echo <commit-sha> > .git/refs/heads/main
 ```
 
-Notes
-
-* This command only prints names, not modes or SHAs.
-* It expects a valid tree object under `.git/objects`.
-
-## `commit-tree <tree_sha> [-p <parent_sha>] -m <message>`
-
-Create a commit object for the given tree. Prints the commit SHA.
+or
 
 ```bash
-# Create commit without parent
-java -cp out main.java.Main commit-tree <tree_sha> -m "Initial commit"
-# prints commit sha
-
-# With parent commit
-java -cp out main.java.Main commit-tree <tree_sha> -p <parent_sha> -m "Add README"
+printf "%s\n" <commit-sha> > .git/refs/heads/main
 ```
-
-What gets written to the commit object
-
-```
-tree <tree_sha>
-[parent <parent_sha>   <- optional]
-author Coder <coder@example.com> <timestamp> +0000
-committer Coder <coder@example.com> <timestamp> +0000
-
-<message>
-```
-
-Important
-
-* The `author` and `committer` are hardcoded to `Coder <coder@example.com>` and the timezone is `+0000`.
-* The commit object is written and its SHA printed, but the program does not update refs or HEAD automatically. To attach the commit to a branch you must manually write the SHA into `.git/refs/heads/main` or update `HEAD`.
 
 ---
 
-# Implementation details
+## Command details and behavior
+
+### `init`
+
+* Creates `.git/objects` and `.git/refs`, and writes `HEAD` with `ref: refs/heads/main`.
+* Example output: `Initialized git directory`
+
+### `hash-object [-w] <file>`
+
+* Computes `SHA-1` of `blob` formatted as: `blob <size>\0<content>`
+* If `-w` is passed, writes compressed object to `.git/objects/<first2>/<remaining38>`.
+* Prints the 40-character hex SHA.
+
+### `write-tree`
+
+* Recursively walks the current directory (skips `.git`), sorts entries by name, writes `blob` objects for files and `tree` objects for directories.
+* Uses file mode `100644` for files and `40000` for directories.
+* Prints tree SHA.
+
+### `cat-file -p <blob_sha>`
+
+* Reads and decompresses the object file from `.git/objects/<first2>/<remaining38>`, finds the null separator after the header, and prints the content of the blob.
+
+### `ls-tree --name-only <tree_sha>`
+
+* Decompresses the tree object and prints each entry name on a separate line.
+
+### `commit-tree <tree_sha> [-p <parent_sha>] -m <message>`
+
+* Builds a commit object containing:
+
+  ```
+  tree <tree_sha>
+  [parent <parent_sha>]  # optional
+  author Coder <coder@example.com> <timestamp> +0000
+  committer Coder <coder@example.com> <timestamp> +0000
+
+  <message>
+  ```
+* Writes the commit object and prints its SHA.
+* Does not update refs automatically.
+
+---
+
+## Implementation notes
 
 * Language: Java
-* Main entry: `main.java.Main`
-* Object hashing: SHA-1 over `"<type> <size>\0" + contents`
-* Compression: zlib via `DeflaterOutputStream` for writing and `InflaterInputStream` for reading
-* Object storage: `.git/objects/<sha[0:2]>/<sha[2:]>` (raw compressed bytes)
-* Tree format: `[mode] [filename]\0[20-byte raw SHA]` (concatenated entries)
-* The project uses `MessageDigest.getInstance("SHA-1")` for hashing
-
----
-
-# Design choices and limitations
-
-* Limitations
-
-  * No support for updating refs automatically after commit. `init` sets HEAD to `refs/heads/main`, but commits do not change refs.
-  * Author/committer are hardcoded.
-  * No support for executable bits, symbolic links, submodules, or other Git features.
-  * No packing of objects, no garbage collection, no reflogs.
-  * No handling for corrupted objects beyond basic exceptions.
-  * Error messages are printed to stdout in a simple form.
-* The code expects valid SHA-1 hex strings where required. Passing invalid or truncated SHAs will cause errors.
-
---
+* Entry point: `main.java.Main`
+* Hashing: SHA-1 over `"<type> <size>\0" + content`
+* Compression: zlib (`DeflaterOutputStream` / `InflaterInputStream`)
+* Object storage path: `.git/objects/<sha[0:2]>/<sha[2:]>`
+* Tree entry format: `[mode] [filename]\0[20-byte raw SHA]`
